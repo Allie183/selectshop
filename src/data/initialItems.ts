@@ -309,17 +309,24 @@ export const INITIAL_ITEMS: GoodFindItem[] = [
   },
 ];
 
-export function getPoolTotalQty(pool: GroupBuyPool): number {
+export function getPoolTotalQty(pool: GroupBuyPool, aggregatedQty?: number): number {
+  if (typeof aggregatedQty === 'number' && pool.participants.length === 0) {
+    return aggregatedQty;
+  }
   return pool.participants.reduce((sum, p) => sum + p.quantity, 0);
 }
 
-export function getPoolCurrentUnitPrice(pool: GroupBuyPool, fallbackGroupPrice: number): number {
-  const totalQty = getPoolTotalQty(pool);
+export function getPoolCurrentUnitPrice(
+  pool: GroupBuyPool,
+  fallbackGroupPrice: number,
+  aggregatedQty?: number
+): number {
+  const totalQty = getPoolTotalQty(pool, aggregatedQty);
   const sortedTiers = [...pool.tiers].sort((a, b) => b.minQty - a.minQty);
   const matched = sortedTiers.find((tier) => totalQty >= tier.minQty);
   return matched ? matched.unitPrice : fallbackGroupPrice;
 }
 
-export function isPoolReached(pool: GroupBuyPool): boolean {
-  return getPoolTotalQty(pool) >= pool.targetQty;
+export function isPoolReached(pool: GroupBuyPool, aggregatedQty?: number): boolean {
+  return getPoolTotalQty(pool, aggregatedQty) >= pool.targetQty;
 }

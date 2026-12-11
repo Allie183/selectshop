@@ -22,12 +22,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onSelectItem,
 }) => {
   const pool = item.groupBuy;
-  const totalQty = pool ? getPoolTotalQty(pool) : 0;
-  const reached = pool ? isPoolReached(pool) : false;
-  const currentPrice = pool ? getPoolCurrentUnitPrice(pool, item.groupPrice) : item.regularPrice;
+  const totalQty = pool ? getPoolTotalQty(pool, item.totalPoolQty) : 0;
+  const reached = pool ? isPoolReached(pool, item.totalPoolQty) : false;
+  const currentPrice = pool
+    ? getPoolCurrentUnitPrice(pool, item.groupPrice, item.totalPoolQty)
+    : item.regularPrice;
   const progressPercent = pool ? Math.min(100, Math.round((totalQty / pool.targetQty) * 100)) : 0;
   const remaining = pool ? Math.max(0, pool.targetQty - totalQty) : 0;
-  const displayLikes = item.likesCount + (isLiked ? 1 : 0);
+  const displayLikes = item.likesCount;
 
   return (
     <article className="group flex flex-col bg-white border border-[#E6DACA] rounded-xl overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-[#382B22]/5">

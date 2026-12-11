@@ -1,0 +1,372 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Global hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'pcy89103@gmail.com'
+      );
+    }
+
+    // Entity Validation Blueprints
+    function isValidCategory(cat) {
+      return cat in ['美妝保養', '生活小物', '療癒零食', '居家香氛'];
+    }
+
+    function isValidPreset(preset) {
+      return preset in ['serum', 'lip', 'mug', 'diffuser', 'cookie', 'tote'];
+    }
+
+    function isValidItem(data) {
+      return data.keys().hasAll([
+          'title', 'brand', 'category', 'regularPrice', 'groupPrice',
+          'svgPreset', 'recommendReason', 'detailedReview', 'rating',
+          'recommender', 'authorId', 'recommendedAt', 'variants',
+          'isPublic', 'hasGroupBuy', 'likesCount', 'totalPoolQty',
+          'participantsCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'brand', 'category', 'regularPrice', 'groupPrice',
+          'imageUrl', 'svgPreset', 'recommendReason', 'detailedReview', 'rating',
+          'recommender', 'authorId', 'recommendedAt', 'variants',
+          'isPublic', 'hasGroupBuy', 'poolHostId', 'poolHostName',
+          'poolTargetQty', 'poolMaxQty', 'poolDeadline', 'poolPickupInfo',
+          'poolShippingThreshold', 'poolTiers',
+          'likesCount', 'totalPoolQty', 'participantsCount', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 60
+        && data.category is string && isValidCategory(data.category)
+        && data.regularPrice is number && data.regularPrice > 0 && data.regularPrice <= 1000000
+        && data.groupPrice is number && data.groupPrice > 0 && data.groupPrice <= data.regularPrice
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+        && data.svgPreset is string && isValidPreset(data.svgPreset)
+        && data.recommendReason is string && data.recommendReason.size() >= 1 && data.recommendReason.size() <= 200
+        && data.detailedReview is string && data.detailedReview.size() >= 1 && data.detailedReview.size() <= 1000
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.recommender is string && data.recommender.size() >= 1 && data.recommender.size() <= 40
+        && isValidId(data.authorId)
+        && data.recommendedAt is string && data.recommendedAt.size() >= 1 && data.recommendedAt.size() <= 20
+        && data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 10 && data.variants[0] is string
+        && data.isPublic is bool
+        && data.hasGroupBuy is bool
+        && (!('poolHostId' in data) || isValidId(data.poolHostId))
+        && (!('poolHostName' in data) || (data.poolHostName is string && data.poolHostName.size() <= 40))
+        && (!('poolTargetQty' in data) || (data.poolTargetQty is int && data.poolTargetQty >= 2 && data.poolTargetQty <= 500))
+        && (!('poolMaxQty' in data) || (data.poolMaxQty is int && data.poolMaxQty >= 2 && data.poolMaxQty <= 1000))
+        && (!('poolDeadline' in data) || (data.poolDeadline is string && data.poolDeadline.size() <= 20))
+        && (!('poolPickupInfo' in data) || (data.poolPickupInfo is string && data.poolPickupInfo.size() <= 120))
+        && (!('poolShippingThreshold' in data) || (data.poolShippingThreshold is string && data.poolShippingThreshold.size() <= 120))
+        && (!('poolTiers' in data) || (data.poolTiers is list && data.poolTiers.size() <= 5 && (data.poolTiers.size() == 0 || data.poolTiers[0] is map)))
+        && data.likesCount is int && data.likesCount >= 0
+        && data.totalPoolQty is int && data.totalPoolQty >= 0
+        && data.participantsCount is int && data.participantsCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParticipant(data, itemId) {
+      return data.keys().hasAll([
+          'userId', 'itemId', 'nickname', 'quantity', 'variant',
+          'deliveryMethod', 'joinedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'itemId', 'nickname', 'quantity', 'variant',
+          'deliveryMethod', 'note', 'joinedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.itemId == itemId
+        && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 40
+        && data.quantity is int && data.quantity >= 1 && data.quantity <= 50
+        && data.variant is string && data.variant.size() >= 1 && data.variant.size() <= 60
+        && data.deliveryMethod is string && data.deliveryMethod.size() >= 1 && data.deliveryMethod.size() <= 40
+        && (!('note' in data) || (data.note is string && data.note.size() <= 120))
+        && data.joinedAt is string && data.joinedAt.size() >= 1 && data.joinedAt.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLike(data, userId) {
+      return data.keys().hasAll(['userId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'createdAt'])
+        && data.userId == userId
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedItem(data, userId, itemId) {
+      return data.keys().hasAll(['userId', 'itemId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'itemId', 'createdAt'])
+        && data.userId == userId
+        && data.itemId == itemId
+        && data.createdAt is timestamp;
+    }
+
+    function isValidJoinedOrder(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'itemId', 'participantId', 'nickname', 'quantity',
+          'variant', 'deliveryMethod', 'joinedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'itemId', 'participantId', 'nickname', 'quantity',
+          'variant', 'deliveryMethod', 'note', 'joinedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.itemId)
+        && isValidId(data.participantId)
+        && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 40
+        && data.quantity is int && data.quantity >= 1 && data.quantity <= 50
+        && data.variant is string && data.variant.size() >= 1 && data.variant.size() <= 60
+        && data.deliveryMethod is string && data.deliveryMethod.size() >= 1 && data.deliveryMethod.size() <= 40
+        && (!('note' in data) || (data.note is string && data.note.size() <= 120))
+        && data.joinedAt is string && data.joinedAt.size() >= 1 && data.joinedAt.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeedMeta(data) {
+      return data.keys().hasAll(['seededBy', 'seededAt'])
+        && data.keys().hasOnly(['seededBy', 'seededAt'])
+        && isValidId(data.seededBy)
+        && data.seededAt is timestamp;
+    }
+
+    // Collection: /items/{itemId}
+    match /items/{itemId} {
+      allow get: if isValidId(itemId) && (existing().isPublic == true || (isSignedIn() && existing().authorId == request.auth.uid) || isAdmin());
+      allow list: if existing().isPublic == true || (isSignedIn() && existing().authorId == request.auth.uid) || isAdmin();
+
+      allow create: if isVerified()
+        && isValidId(itemId)
+        && isValidItem(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().isPublic == true
+        && incoming().likesCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!incoming().hasGroupBuy || (
+          incoming().poolHostId == request.auth.uid
+          && incoming().poolMaxQty >= incoming().poolTargetQty
+          && incoming().totalPoolQty <= incoming().poolMaxQty
+        ));
+
+      allow update: if isVerified()
+        && isValidId(itemId)
+        && isValidItem(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          // Action 1: Author updates item description/details
+          || (existing().authorId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'brand', 'category', 'recommendReason', 'detailedReview', 'variants', 'updatedAt']))
+          // Action 2: Signed-in user opens a group-buy pool on a solo item
+          || (!existing().hasGroupBuy && incoming().hasGroupBuy
+              && incoming().poolHostId == request.auth.uid
+              && incoming().poolMaxQty >= incoming().poolTargetQty
+              && incoming().totalPoolQty <= incoming().poolMaxQty
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'hasGroupBuy', 'groupPrice', 'poolHostId', 'poolHostName',
+                'poolTargetQty', 'poolMaxQty', 'poolDeadline', 'poolPickupInfo',
+                'poolShippingThreshold', 'poolTiers', 'totalPoolQty', 'participantsCount', 'updatedAt'
+              ]))
+          // Action 3: Signed-in user joins, updates, or leaves an active group-buy pool
+          || (existing().hasGroupBuy
+              && incoming().totalPoolQty >= 0
+              && incoming().totalPoolQty <= existing().poolMaxQty
+              && incoming().participantsCount >= 0
+              && incoming().participantsCount <= existing().poolMaxQty
+              && incoming().diff(existing()).affectedKeys().hasOnly(['totalPoolQty', 'participantsCount', 'updatedAt']))
+          // Action 4: Signed-in user toggles like atomically with /likes/{uid}
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+              && (
+                (incoming().likesCount == existing().likesCount + 1
+                 && existsAfter(/databases/$(database)/documents/items/$(itemId)/likes/$(request.auth.uid)))
+                || (incoming().likesCount == existing().likesCount - 1
+                 && !existsAfter(/databases/$(database)/documents/items/$(itemId)/likes/$(request.auth.uid)))
+              ))
+        );
+
+      allow delete: if isVerified() && isValidId(itemId) && (existing().authorId == request.auth.uid || isAdmin());
+
+      // Subcollection: /items/{itemId}/participants/{participantId}
+      match /participants/{participantId} {
+        allow get: if isValidId(itemId) && isValidId(participantId) && (
+          get(/databases/$(database)/documents/items/$(itemId)).data.isPublic == true
+          || (isSignedIn() && existing().userId == request.auth.uid)
+          || isAdmin()
+        );
+        allow list: if get(/databases/$(database)/documents/items/$(itemId)).data.isPublic == true
+          || (isSignedIn() && existing().userId == request.auth.uid)
+          || isAdmin();
+
+        allow create: if isVerified()
+          && isValidId(itemId)
+          && isValidId(participantId)
+          && isValidParticipant(incoming(), itemId)
+          && (
+            incoming().userId == request.auth.uid
+            || (
+              incoming().userId == 'demo_seed'
+              && !exists(/databases/$(database)/documents/meta/seeded)
+              && getAfter(/databases/$(database)/documents/items/$(itemId)).data.authorId == request.auth.uid
+            )
+          )
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/items/$(itemId))
+          && getAfter(/databases/$(database)/documents/items/$(itemId)).data.hasGroupBuy == true;
+
+        allow update: if isVerified()
+          && isValidId(itemId)
+          && isValidId(participantId)
+          && isValidParticipant(incoming(), itemId)
+          && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().itemId == existing().itemId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'variant', 'deliveryMethod', 'note', 'updatedAt']);
+
+        allow delete: if isVerified()
+          && isValidId(itemId)
+          && isValidId(participantId)
+          && (existing().userId == request.auth.uid || isAdmin());
+      }
+
+      // Subcollection: /items/{itemId}/likes/{userId}
+      match /likes/{userId} {
+        allow get: if isValidId(itemId) && isValidId(userId) && isOwner(userId);
+        allow create: if isVerified()
+          && isValidId(itemId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && isValidLike(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/items/$(itemId));
+        allow delete: if isVerified() && isValidId(itemId) && isValidId(userId) && isOwner(userId);
+      }
+    }
+
+    // Collection: /users/{userId} (Strict PII Isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /saved/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidSavedItem(incoming(), userId, itemId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/items/$(itemId));
+        allow delete: if isVerified() && isValidId(userId) && isValidId(itemId) && isOwner(userId);
+      }
+
+      match /likes/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidSavedItem(incoming(), userId, itemId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/items/$(itemId));
+        allow delete: if isVerified() && isValidId(userId) && isValidId(itemId) && isOwner(userId);
+      }
+
+      match /joined/{orderId} {
+        allow get: if isValidId(userId) && isValidId(orderId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(orderId)
+          && isOwner(userId)
+          && isValidJoinedOrder(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/items/$(incoming().itemId)/participants/$(incoming().participantId));
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(orderId)
+          && isOwner(userId)
+          && isValidJoinedOrder(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().itemId == existing().itemId
+          && incoming().participantId == existing().participantId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'variant', 'deliveryMethod', 'note', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(orderId) && isOwner(userId);
+      }
+    }
+
+    // Collection: /meta/{docId} (One-time seeding sentinel)
+    match /meta/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow create: if isVerified()
+        && docId == 'seeded'
+        && isValidSeedMeta(incoming())
+        && incoming().seededBy == request.auth.uid
+        && incoming().seededAt == request.time;
+    }
+  }
+}

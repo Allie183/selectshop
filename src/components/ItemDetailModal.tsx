@@ -1,20 +1,27 @@
 import React, { useEffect, useState } from 'react';
+import type { User } from 'firebase/auth';
 import { Bookmark, CheckCircle2, Heart, Minus, Plus, Star, Trash2, Users, X } from 'lucide-react';
 import { GoodFindItem, GroupBuyParticipant, GroupBuyPool } from '../types';
-import { getPoolCurrentUnitPrice, getPoolTotalQty, isPoolReached } from '../data/initialItems';
+import { getPoolCurrentUnitPrice, isPoolReached } from '../data/initialItems';
+import { subscribeItemParticipants } from '../services/firestoreStore';
 import { ProductMedia } from './ProductMedia';
 
 interface ItemDetailModalProps {
   item: GoodFindItem | null;
+  currentUser: User | null;
   isSaved: boolean;
   isLiked: boolean;
   onClose: () => void;
-  onToggleSave: (id: string) => void;
-  onToggleLike: (id: string) => void;
-  onJoinGroupBuy: (itemId: string, participant: Omit<GroupBuyParticipant, 'id' | 'joinedAt'>) => void;
-  onLeaveGroupBuy: (itemId: string, participantId: string) => void;
+  onRequestSignIn: () => Promise<User | null>;
+  onToggleSave: (id: string) => Promise<void>;
+  onToggleLike: (id: string) => Promise<void>;
+  onJoinGroupBuy: (
+    item: GoodFindItem,
+    participant: Omit<GroupBuyParticipant, 'id' | 'joinedAt'>
+  ) => Promise<void>;
+  onLeaveGroupBuy: (itemId: string, participantId: string, oldQty: number) => Promise<void>;
   onCreatePoolForItem: (
-    itemId: string,
+    item: GoodFindItem,
     poolConfig: {
       hostName: string;
       groupPrice: number;
@@ -26,30 +33,36 @@ interface ItemDetailModalProps {
       hostVariant: string;
       deliveryMethod: string;
     }
-  ) => void;
+  ) => Promise<void>;
 }
 
 export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   item,
+  currentUser,
   isSaved,
   isLiked,
   onClose,
+  onRequestSignIn,
   onToggleSave,
   onToggleLike,
   onJoinGroupBuy,
   onLeaveGroupBuy,
   onCreatePoolForItem,
 }) => {
-  const [nickname, setNickname] = useState('我（新團友）');
+  const defaultName = currentUser?.displayName || currentUser?.email?.split('@')[0] || '杏日團友';
+  const [nickname, setNickname] = useState(defaultName);
   const [quantity, setQuantity] = useState(1);
   const [variant, setVariant] = useState('');
   const [deliveryMethod, setDeliveryMethod] = useState('7-11 店到店');
   const [note, setNote] = useState('');
   const [joinedNotice, setJoinedNotice] = useState(false);
+  const [participants, setParticipants] = useState<GroupBuyParticipant[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
   // Start pool form state (when item has no active pool)
   const [showStartPoolForm, setShowStartPoolForm] = useState(false);
-  const [hostName, setHostName] = useState('我（主揪）');
+  const [hostName, setHostName] = useState(defaultName);
   const [customGroupPrice, setCustomGroupPrice] = useState(0);
   const [targetQty, setTargetQty] = useState(5);
   const [maxQty, setMaxQty] = useState(10);
@@ -64,8 +77,26 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
       setJoinedNotice(false);
       setShowStartPoolForm(false);
       setCustomGroupPrice(item.groupPrice);
+      setErrorMsg('');
+      const name = currentUser?.displayName || currentUser?.email?.split('@')[0] || '杏日團友';
+      setNickname(name);
+      setHostName(name);
     }
-  }, [item]);
+  }, [item, currentUser]);
+
+  useEffect(() => {
+    if (!item || !item.groupBuy) {
+      setParticipants([]);
+      return;
+    }
+    const unsub = subscribeItemParticipants(
+      item.id,
+      currentUser?.uid || null,
+      (list) => setParticipants(list),
+      (err) => setErrorMsg(err.message)
+    );
+    return unsub;
+  }, [item?.id, item?.groupBuy, currentUser?.uid]);
 
   useEffect(() => {
     if (!item) return;
@@ -79,47 +110,86 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   if (!item) return null;
 
   const pool: GroupBuyPool | null = item.groupBuy;
-  const totalQty = pool ? getPoolTotalQty(pool) : 0;
-  const reached = pool ? isPoolReached(pool) : false;
+  const totalQty = pool
+    ? participants.length > 0
+      ? participants.reduce((sum, p) => sum + p.quantity, 0)
+      : item.totalPoolQty ?? 0
+    : 0;
+  const reached = pool ? isPoolReached(pool, totalQty) : false;
   const remainingSlots = pool ? Math.max(0, pool.maxQty - totalQty) : 0;
-  const currentPrice = pool ? getPoolCurrentUnitPrice(pool, item.groupPrice) : item.regularPrice;
-  const displayLikes = item.likesCount + (isLiked ? 1 : 0);
+  const currentPrice = pool
+    ? getPoolCurrentUnitPrice(pool, item.groupPrice, totalQty)
+    : item.regularPrice;
+  const displayLikes = item.likesCount;
 
-  const handleJoinSubmit = (e: React.FormEvent) => {
+  const handleJoinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pool || remainingSlots <= 0) return;
-    const safeQty = Math.min(Math.max(1, quantity), remainingSlots);
-    onJoinGroupBuy(item.id, {
-      nickname: nickname.trim() || '熱心團友',
-      quantity: safeQty,
-      variant: variant || item.variants[0] || '標準規格',
-      deliveryMethod,
-      note: note.trim() || undefined,
-      isCurrentUser: true,
-    });
-    setQuantity(1);
-    setNote('');
-    setJoinedNotice(true);
+    if (!pool || remainingSlots <= 0 || submitting) return;
+    setErrorMsg('');
+    setSubmitting(true);
+    try {
+      let user = currentUser;
+      if (!user) {
+        user = await onRequestSignIn();
+        if (!user) {
+          setSubmitting(false);
+          return;
+        }
+      }
+      const safeQty = Math.min(Math.max(1, quantity), remainingSlots);
+      await onJoinGroupBuy(item, {
+        nickname: nickname.trim() || user.displayName || '杏日團友',
+        quantity: safeQty,
+        variant: variant || item.variants[0] || '標準規格',
+        deliveryMethod,
+        note: note.trim() || undefined,
+        isCurrentUser: true,
+      });
+      setQuantity(1);
+      setNote('');
+      setJoinedNotice(true);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '加入湊單失敗，請稍後再試');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleStartPoolSubmit = (e: React.FormEvent) => {
+  const handleStartPoolSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const safeTarget = Math.max(2, targetQty);
-    const safeMax = Math.max(safeTarget, maxQty);
-    const safeHostQty = Math.min(Math.max(1, quantity), safeMax);
-    onCreatePoolForItem(item.id, {
-      hostName: hostName.trim() || '熱心主揪',
-      groupPrice: Math.max(1, Math.min(item.regularPrice, customGroupPrice || item.groupPrice)),
-      targetQty: safeTarget,
-      maxQty: safeMax,
-      deadline,
-      pickupInfo: pickupInfo.trim() || '超商店到店 / 面交',
-      hostQty: safeHostQty,
-      hostVariant: variant || item.variants[0] || '標準規格',
-      deliveryMethod,
-    });
-    setShowStartPoolForm(false);
-    setJoinedNotice(true);
+    if (submitting) return;
+    setErrorMsg('');
+    setSubmitting(true);
+    try {
+      let user = currentUser;
+      if (!user) {
+        user = await onRequestSignIn();
+        if (!user) {
+          setSubmitting(false);
+          return;
+        }
+      }
+      const safeTarget = Math.max(2, targetQty);
+      const safeMax = Math.max(safeTarget, maxQty);
+      const safeHostQty = Math.min(Math.max(1, quantity), safeMax);
+      await onCreatePoolForItem(item, {
+        hostName: hostName.trim() || user.displayName || '熱心主揪',
+        groupPrice: Math.max(1, Math.min(item.regularPrice, customGroupPrice || item.groupPrice)),
+        targetQty: safeTarget,
+        maxQty: safeMax,
+        deadline,
+        pickupInfo: pickupInfo.trim() || '超商店到店 / 面交',
+        hostQty: safeHostQty,
+        hostVariant: variant || item.variants[0] || '標準規格',
+        deliveryMethod,
+      });
+      setShowStartPoolForm(false);
+      setJoinedNotice(true);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '發起揪團失敗，請稍後再試');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -211,35 +281,39 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             {pool && (
               <div className="pt-4 border-t border-[#E6DACA]">
                 <h4 className="text-sm font-semibold text-[#382B22] mb-3 tabular-nums">
-                  目前已跟團名單（{pool.participants.length} 筆 · 共 {totalQty} 份）
+                  目前已跟團名單（{participants.length} 筆 · 共 {totalQty} 份）
                 </h4>
-                <ul className="divide-y divide-[#EFE7DC] bg-white border border-[#E6DACA] rounded-xl overflow-hidden">
-                  {pool.participants.map((p) => (
-                    <li key={p.id} className="px-4 py-3 flex items-center justify-between gap-3 text-sm">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium text-[#382B22] truncate">{p.nickname}</span>
-                          <span className="text-xs text-[#756254] tabular-nums">× {p.quantity} 份</span>
+                {participants.length === 0 ? (
+                  <p className="text-xs text-[#756254]">目前尚未有團友加入，歡迎搶先喊第一單。</p>
+                ) : (
+                  <ul className="divide-y divide-[#EFE7DC] bg-white border border-[#E6DACA] rounded-xl overflow-hidden">
+                    {participants.map((p) => (
+                      <li key={p.id} className="px-4 py-3 flex items-center justify-between gap-3 text-sm">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-[#382B22] truncate">{p.nickname}</span>
+                            <span className="text-xs text-[#756254] tabular-nums">× {p.quantity} 份</span>
+                          </div>
+                          <p className="text-xs text-[#756254] truncate">
+                            {p.variant} · {p.deliveryMethod}
+                            {p.note ? ` · ${p.note}` : ''}
+                          </p>
                         </div>
-                        <p className="text-xs text-[#756254] truncate">
-                          {p.variant} · {p.deliveryMethod}
-                          {p.note ? ` · ${p.note}` : ''}
-                        </p>
-                      </div>
-                      {p.isCurrentUser && (
-                        <button
-                          type="button"
-                          onClick={() => onLeaveGroupBuy(item.id, p.id)}
-                          aria-label={`取消 ${p.nickname} 的跟團`}
-                          className="p-1.5 text-xs text-[#8C4520] hover:bg-[#FBF4EC] rounded-md transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>取消</span>
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                        {p.isCurrentUser && (
+                          <button
+                            type="button"
+                            onClick={() => onLeaveGroupBuy(item.id, p.id, p.quantity)}
+                            aria-label={`取消 ${p.nickname} 的跟團`}
+                            className="p-1.5 text-xs text-[#8C4520] hover:bg-[#FBF4EC] rounded-md transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>取消</span>
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
           </div>
@@ -265,6 +339,12 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                 </span>
               )}
             </div>
+
+            {errorMsg && (
+              <div className="mt-3 p-3 rounded-lg bg-[#FDF2EE] border border-[#E6B8A8] text-xs text-[#8C4520]">
+                {errorMsg}
+              </div>
+            )}
 
             {pool ? (
               <>
@@ -304,32 +384,34 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                 </div>
 
                 {/* Tiered Pricing Table */}
-                <div className="mt-4">
-                  <h3 className="text-xs font-medium text-[#756254] mb-2">階梯湊單優惠價</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {pool.tiers.map((tier) => {
-                      const isActiveTier = currentPrice === tier.unitPrice;
-                      return (
-                        <div
-                          key={tier.minQty}
-                          className={`p-2.5 rounded-lg border text-xs tabular-nums ${
-                            isActiveTier
-                              ? 'border-[#A25228] bg-[#FBF4EC] text-[#382B22]'
-                              : 'border-[#E6DACA] bg-white text-[#756254]'
-                          }`}
-                        >
-                          <div className="font-semibold text-sm text-[#382B22]">NT$ {tier.unitPrice}</div>
-                          <div className="mt-0.5">{tier.label}</div>
-                        </div>
-                      );
-                    })}
+                {pool.tiers.length > 0 && (
+                  <div className="mt-4">
+                    <h3 className="text-xs font-medium text-[#756254] mb-2">階梯湊單優惠價</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {pool.tiers.map((tier) => {
+                        const isActiveTier = currentPrice === tier.unitPrice;
+                        return (
+                          <div
+                            key={tier.minQty}
+                            className={`p-2.5 rounded-lg border text-xs tabular-nums ${
+                              isActiveTier
+                                ? 'border-[#A25228] bg-[#FBF4EC] text-[#382B22]'
+                                : 'border-[#E6DACA] bg-white text-[#756254]'
+                            }`}
+                          >
+                            <div className="font-semibold text-sm text-[#382B22]">NT$ {tier.unitPrice}</div>
+                            <div className="mt-0.5">{tier.label}</div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {joinedNotice && (
                   <div className="mt-4 p-3 rounded-lg bg-[#EEF4EE] border border-[#C7D8C7] text-xs text-[#314A38] flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>已為您登記跟團！可在「我的清單」隨時查看或調整數量。</span>
+                    <span>已同步至雲端跟團紀錄！可在「我的清單」隨時調整數量。</span>
                   </div>
                 )}
 
@@ -345,7 +427,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                           id="join-nickname"
                           type="text"
                           required
-                          maxLength={24}
+                          maxLength={40}
                           value={nickname}
                           onChange={(e) => setNickname(e.target.value)}
                           className="w-full px-3 py-2 text-sm bg-white border border-[#DED0C0] rounded-lg focus:outline-none focus:border-[#A25228]"
@@ -420,7 +502,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       <input
                         id="join-note"
                         type="text"
-                        maxLength={60}
+                        maxLength={120}
                         placeholder="例如：週末方便面交、希望併單寄出"
                         value={note}
                         onChange={(e) => setNote(e.target.value)}
@@ -437,9 +519,14 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       </div>
                       <button
                         type="submit"
-                        className="px-6 py-3 text-sm font-medium text-white bg-[#A25228] hover:bg-[#8C4520] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        disabled={submitting}
+                        className="px-6 py-3 text-sm font-medium text-white bg-[#A25228] hover:bg-[#8C4520] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        確認加入湊單 (+{quantity})
+                        {submitting
+                          ? '同步中...'
+                          : currentUser
+                          ? `確認加入湊單 (+${quantity})`
+                          : `Google 登入並湊單 (+${quantity})`}
                       </button>
                     </div>
                   </form>
@@ -480,6 +567,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                           id="pool-host"
                           type="text"
                           required
+                          maxLength={40}
                           value={hostName}
                           onChange={(e) => setHostName(e.target.value)}
                           className="w-full px-3 py-2 text-sm border border-[#DED0C0] rounded-lg"
@@ -510,7 +598,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                           id="pool-target"
                           type="number"
                           min={2}
-                          max={50}
+                          max={500}
                           required
                           value={targetQty}
                           onChange={(e) => setTargetQty(Number(e.target.value))}
@@ -525,7 +613,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                           id="pool-max"
                           type="number"
                           min={2}
-                          max={100}
+                          max={1000}
                           required
                           value={maxQty}
                           onChange={(e) => setMaxQty(Number(e.target.value))}
@@ -540,7 +628,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                           id="pool-self-qty"
                           type="number"
                           min={1}
-                          max={20}
+                          max={50}
                           required
                           value={quantity}
                           onChange={(e) => setQuantity(Number(e.target.value))}
@@ -570,6 +658,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                           id="pool-pickup"
                           type="text"
                           required
+                          maxLength={120}
                           value={pickupInfo}
                           onChange={(e) => setPickupInfo(e.target.value)}
                           className="w-full px-3 py-2 text-sm border border-[#DED0C0] rounded-lg"
@@ -586,9 +675,10 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                       </button>
                       <button
                         type="submit"
-                        className="px-5 py-2 text-xs font-medium text-white bg-[#A25228] hover:bg-[#8C4520] rounded-lg cursor-pointer"
+                        disabled={submitting}
+                        className="px-5 py-2 text-xs font-medium text-white bg-[#A25228] hover:bg-[#8C4520] disabled:opacity-60 rounded-lg cursor-pointer"
                       >
-                        立即開團
+                        {submitting ? '開團同步中...' : currentUser ? '立即開團' : '登入並開團'}
                       </button>
                     </div>
                   </form>

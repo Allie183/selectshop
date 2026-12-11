@@ -50,10 +50,10 @@ export const GroupBuySection: React.FC<GroupBuySectionProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {activePoolItems.map((item) => {
               const pool = item.groupBuy!;
-              const totalQty = getPoolTotalQty(pool);
-              const reached = isPoolReached(pool);
+              const totalQty = getPoolTotalQty(pool, item.totalPoolQty);
+              const reached = isPoolReached(pool, item.totalPoolQty);
               const remaining = Math.max(0, pool.targetQty - totalQty);
-              const currentPrice = getPoolCurrentUnitPrice(pool, item.groupPrice);
+              const currentPrice = getPoolCurrentUnitPrice(pool, item.groupPrice, item.totalPoolQty);
               const progressPct = Math.min(100, Math.round((totalQty / pool.targetQty) * 100));
               const isFull = totalQty >= pool.maxQty;
 
@@ -144,8 +144,8 @@ export const GroupBuySection: React.FC<GroupBuySectionProps> = ({
                     </div>
 
                     <div className="mt-4 pt-3 border-t border-[#E6DACA] flex items-center justify-between gap-3">
-                      <span className="text-xs text-[#756254] truncate">
-                        已有 {pool.participants.length} 位團友加入
+                      <span className="text-xs text-[#756254] truncate tabular-nums">
+                        已有 {item.participantsCount ?? pool.participants.length} 位團友加入
                       </span>
                       <button
                         type="button"

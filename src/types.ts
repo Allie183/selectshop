@@ -4,6 +4,7 @@ export type SvgPreset = 'serum' | 'lip' | 'mug' | 'diffuser' | 'cookie' | 'tote'
 
 export interface GroupBuyParticipant {
   id: string;
+  userId?: string;
   nickname: string;
   quantity: number;
   variant: string;
@@ -22,6 +23,7 @@ export interface GroupBuyTier {
 export interface GroupBuyPool {
   id: string;
   hostName: string;
+  hostId?: string;
   targetQty: number;
   maxQty: number;
   deadline: string;
@@ -45,9 +47,12 @@ export interface GoodFindItem {
   detailedReview: string;
   rating: number;
   recommender: string;
+  authorId?: string;
   recommendedAt: string;
   likesCount: number;
   variants: string[];
+  totalPoolQty?: number;
+  participantsCount?: number;
   groupBuy: GroupBuyPool | null;
 }
 

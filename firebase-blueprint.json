@@ -1,0 +1,209 @@
+{
+  "entities": {
+    "GoodFindItem": {
+      "title": "GoodFindItem",
+      "description": "A curated good-find recommendation with optional group-buy pool configuration.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "category": { "type": "string", "enum": ["美妝保養", "生活小物", "療癒零食", "居家香氛"] },
+        "regularPrice": { "type": "number" },
+        "groupPrice": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "svgPreset": { "type": "string", "enum": ["serum", "lip", "mug", "diffuser", "cookie", "tote"] },
+        "recommendReason": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "detailedReview": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "rating": { "type": "number" },
+        "recommender": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recommendedAt": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "variants": { "type": "array" },
+        "isPublic": { "type": "boolean" },
+        "hasGroupBuy": { "type": "boolean" },
+        "poolHostId": { "type": "string", "maxLength": 128 },
+        "poolHostName": { "type": "string", "maxLength": 40 },
+        "poolTargetQty": { "type": "number" },
+        "poolMaxQty": { "type": "number" },
+        "poolDeadline": { "type": "string", "maxLength": 20 },
+        "poolPickupInfo": { "type": "string", "maxLength": 120 },
+        "poolShippingThreshold": { "type": "string", "maxLength": 120 },
+        "poolTiers": { "type": "array" },
+        "likesCount": { "type": "number" },
+        "totalPoolQty": { "type": "number" },
+        "participantsCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "brand",
+        "category",
+        "regularPrice",
+        "groupPrice",
+        "svgPreset",
+        "recommendReason",
+        "detailedReview",
+        "rating",
+        "recommender",
+        "authorId",
+        "recommendedAt",
+        "variants",
+        "isPublic",
+        "hasGroupBuy",
+        "likesCount",
+        "totalPoolQty",
+        "participantsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GroupBuyParticipant": {
+      "title": "GroupBuyParticipant",
+      "description": "A participant entry inside an item's group-buy pool.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "quantity": { "type": "number" },
+        "variant": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "deliveryMethod": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 120 },
+        "joinedAt": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "itemId",
+        "nickname",
+        "quantity",
+        "variant",
+        "deliveryMethod",
+        "joinedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ItemLike": {
+      "title": "ItemLike",
+      "description": "A unique like record per user for an item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile metadata strictly accessible to the owner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "SavedItem": {
+      "title": "SavedItem",
+      "description": "A bookmarked good-find item saved by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemId", "createdAt"]
+    },
+    "JoinedOrder": {
+      "title": "JoinedOrder",
+      "description": "Mirror record of a user's joined group-buy order for fast personal lookup.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "quantity": { "type": "number" },
+        "variant": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "deliveryMethod": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 120 },
+        "joinedAt": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "itemId",
+        "participantId",
+        "nickname",
+        "quantity",
+        "variant",
+        "deliveryMethod",
+        "joinedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SeedMeta": {
+      "title": "SeedMeta",
+      "description": "One-time initialization sentinel document.",
+      "type": "object",
+      "properties": {
+        "seededBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "seededAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seededBy", "seededAt"]
+    },
+    "UserLike": {
+      "title": "UserLike",
+      "description": "Owner-only mirror of liked item IDs for single-query lookup.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/items/{itemId}": {
+      "schema": { "$ref": "#/entities/GoodFindItem" },
+      "description": "Community good-find recommendations and group-buy pool state."
+    },
+    "/items/{itemId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/GroupBuyParticipant" },
+      "description": "Participants joined into an item's group-buy pool."
+    },
+    "/items/{itemId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/ItemLike" },
+      "description": "Per-user like marker enforcing 1 like per user."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile metadata."
+    },
+    "/users/{userId}/saved/{itemId}": {
+      "schema": { "$ref": "#/entities/SavedItem" },
+      "description": "Owner-only saved bookmarks."
+    },
+    "/users/{userId}/likes/{itemId}": {
+      "schema": { "$ref": "#/entities/UserLike" },
+      "description": "Owner-only liked items mirror."
+    },
+    "/users/{userId}/joined/{orderId}": {
+      "schema": { "$ref": "#/entities/JoinedOrder" },
+      "description": "Owner-only joined group-buy orders mirror."
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/SeedMeta" },
+      "description": "One-time catalog seeding sentinel."
+    }
+  }
+}

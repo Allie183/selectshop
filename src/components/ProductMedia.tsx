@@ -76,7 +76,12 @@ export const ProductMedia: React.FC<ProductMediaProps> = ({
 }) => {
   const [hasError, setHasError] = useState(false);
 
-  if (!imageUrl || hasError) {
+  const resolvedUrl =
+    imageUrl && imageUrl.startsWith('/src/assets/')
+      ? `${import.meta.env.BASE_URL}${imageUrl.slice(1)}`
+      : imageUrl;
+
+  if (!resolvedUrl || hasError) {
     return (
       <div
         className={`relative flex flex-col items-center justify-center bg-gradient-to-br from-[#F4EDE2] via-[#EFE5D5] to-[#E6D5C1] text-[#6B5443] select-none overflow-hidden ${className}`}
@@ -93,7 +98,7 @@ export const ProductMedia: React.FC<ProductMediaProps> = ({
 
   return (
     <img
-      src={imageUrl}
+      src={resolvedUrl}
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setHasError(true)}
