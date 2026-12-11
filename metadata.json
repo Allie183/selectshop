@@ -1,0 +1,6 @@
+{
+  "name": "杏日選物 — 好物分享與揪團湊單",
+  "description": "以杏色與奶茶色調呈現的質感好物分享平台，涵蓋美妝保養、生活小物與療癒零食，輕鬆發起揪團湊單享團購優惠。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
