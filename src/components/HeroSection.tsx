@@ -54,7 +54,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <div className="lg:col-span-6">
             <div className="h-full min-h-[280px] lg:min-h-[380px] rounded-xl overflow-hidden border border-[#E6DACA] bg-[#F4EDE2]">
               <ProductMedia
-                imageUrl="/src/assets/images/hero_apricot_editorial_1796956924791.jpg"
+                imageUrl={`${import.meta.env.BASE_URL}src/assets/images/hero_apricot_editorial_1796956924791.jpg`}
                 svgPreset="tote"
                 alt="杏色與奶茶色調生活選物：護手霜、冰奶茶陶杯與手工奶油餅乾"
                 className="w-full h-full object-cover"

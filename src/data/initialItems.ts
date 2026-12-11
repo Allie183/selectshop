@@ -8,7 +8,7 @@ export const INITIAL_ITEMS: GoodFindItem[] = [
     category: '美妝保養',
     regularPrice: 1180,
     groupPrice: 860,
-    imageUrl: '/src/assets/images/beauty_apricot_serum_1796956925143.jpg',
+    imageUrl: `${import.meta.env.BASE_URL}src/assets/images/beauty_apricot_serum_1796956925143.jpg`,
     svgPreset: 'serum',
     recommendReason: '換季乾燥肌救星！一滴吸收不黏膩，隔天起床臉頰透出自然奶油光澤。',
     detailedReview:
@@ -66,7 +66,7 @@ export const INITIAL_ITEMS: GoodFindItem[] = [
     category: '美妝保養',
     regularPrice: 820,
     groupPrice: 640,
-    imageUrl: '/src/assets/images/beauty_milktea_lip_1796956925884.jpg',
+    imageUrl: `${import.meta.env.BASE_URL}src/assets/images/beauty_milktea_lip_1796956925884.jpg`,
     svgPreset: 'lip',
     recommendReason: '黃皮擦也超顯白的溫柔烤奶茶與霧杏色，霧面卻完全不顯唇紋。',
     detailedReview:
@@ -123,7 +123,7 @@ export const INITIAL_ITEMS: GoodFindItem[] = [
     category: '療癒零食',
     regularPrice: 540,
     groupPrice: 395,
-    imageUrl: '/src/assets/images/snack_hojicha_cookies_1796956926477.jpg',
+    imageUrl: `${import.meta.env.BASE_URL}src/assets/images/snack_hojicha_cookies_1796956926477.jpg`,
     svgPreset: 'cookie',
     recommendReason: '微苦焙茶餅乾配上濃厚焦糖奶霜，配無糖紅茶根本辦公室下午茶天花板。',
     detailedReview:
@@ -181,7 +181,7 @@ export const INITIAL_ITEMS: GoodFindItem[] = [
     category: '生活小物',
     regularPrice: 780,
     groupPrice: 590,
-    imageUrl: '/src/assets/images/daily_oatmeal_mug_1796956927448.jpg',
+    imageUrl: `${import.meta.env.BASE_URL}src/assets/images/daily_oatmeal_mug_1796956927448.jpg`,
     svgPreset: 'mug',
     recommendReason: '厚實溫潤的握感與奶油鐵點釉色，每天早晨泡一杯熱燕麥拿鐵都覺得被療癒。',
     detailedReview:
@@ -238,7 +238,7 @@ export const INITIAL_ITEMS: GoodFindItem[] = [
     category: '生活小物',
     regularPrice: 920,
     groupPrice: 720,
-    imageUrl: '/src/assets/images/hero_apricot_editorial_1796956924791.jpg',
+    imageUrl: `${import.meta.env.BASE_URL}src/assets/images/hero_apricot_editorial_1796956924791.jpg`,
     svgPreset: 'tote',
     recommendReason: '護手霜＋手工海鹽奶油酥＋牛皮緞帶禮盒一次打包，交換禮物或犒賞自己都零失誤。',
     detailedReview:
@@ -295,7 +295,7 @@ export const INITIAL_ITEMS: GoodFindItem[] = [
     category: '居家香氛',
     regularPrice: 1050,
     groupPrice: 820,
-    imageUrl: '/src/assets/images/daily_amber_diffuser_1796956926325.jpg',
+    imageUrl: `${import.meta.env.BASE_URL}src/assets/images/daily_amber_diffuser_1796956926325.jpg`,
     svgPreset: 'diffuser',
     recommendReason: '下班一開門聞到的溫柔洋甘菊木質調，淡淡像剛曬過太陽的棉被一樣安心。',
     detailedReview:
